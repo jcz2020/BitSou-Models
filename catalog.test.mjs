@@ -62,3 +62,16 @@ test('只读核对上版实际签名，拒绝伪造版本、清单和载荷',()=
     assert.throws(()=>verifySnapshot(version,n=>n===name?Buffer.from('bad'):read(n),pub))
   }
 })
+
+import {generateKeyPairSync, verify} from 'node:crypto'
+import {signedHead} from './catalog.mjs'
+test('巡检签名绑定版本和时间，拒绝错配的密钥与倒退的时间',()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519')
+  const version='1798319777057', checked=Number(version)+1234
+  const head=JSON.parse(signedHead(version,checked,privateKey,publicKey))
+  const valid=value=>verify(null,Buffer.from('BitSou-Models/v1\n'+version+'\n'+value+'\n'),publicKey,Buffer.from(head.signature,'base64'))
+  assert(valid(checked))
+  assert(!valid(checked+1))
+  assert.throws(()=>signedHead(version,checked,privateKey,generateKeyPairSync('ed25519').publicKey))
+  assert.throws(()=>signedHead(version,Number(version)-1,privateKey,publicKey))
+})

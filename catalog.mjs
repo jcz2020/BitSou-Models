@@ -189,6 +189,15 @@ export function verifySnapshot(version,read,publicKey) {
   return manifest
 }
 
+// 即使数据没有变化，读端也需要区分上游巡检正常与持续离线。版本目录本身永不重写。
+export function signedHead(version,checked,privateKey,publicKey) {
+  assert(/^\d{13}$/.test(version) && Number.isSafeInteger(checked) && checked>=Number(version))
+  const body=Buffer.from('BitSou-Models/v1\n'+version+'\n'+checked+'\n')
+  const signature=sign(null,body,privateKey)
+  assert(verify(null,body,publicKey,signature))
+  return encode({version,checked,signature:signature.toString('base64')})
+}
+
 async function main() {
   const [[a,meta],[b,sub]]=await Promise.all(sources.map(args=>source(...args)))
   const today=new Date().toISOString().slice(0,10)
@@ -208,7 +217,10 @@ async function main() {
   if(old) {
     const last=verifySnapshot(old.version,name=>fs.readFileSync('site/'+old.version+'/'+name),publicKey)
     assert(counts.every((n,i)=>n>=last.counts[i]*0.9),'来源大幅缩减，需要人工复核')
-    if(JSON.stringify(last.files)===JSON.stringify(files)) return console.log('无数据变化')
+    if(JSON.stringify(last.files)===JSON.stringify(files)) {
+      if(!process.argv.includes('--check')) fs.writeFileSync('site/latest.json',signedHead(old.version,Date.now(),process.env.CATALOG_KEY,publicKey))
+      return console.log('无数据变化')
+    }
   }
   const version=String(Date.now())
   assert(!old || version>old.version)
@@ -224,6 +236,6 @@ async function main() {
   fs.writeFileSync(dir+'/manifest.json',manifest)
   fs.writeFileSync(dir+'/manifest.sig',sig.toString('base64')+'\n')
   verifySnapshot(version,name=>fs.readFileSync(dir+'/'+name),publicKey)
-  fs.writeFileSync('site/latest.json',encode({version}))
+  fs.writeFileSync('site/latest.json',signedHead(version,Date.now(),process.env.CATALOG_KEY,publicKey))
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)) await main()
