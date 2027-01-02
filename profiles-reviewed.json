@@ -1,0 +1,82 @@
+{
+  "gpt-4.1": {
+    "url": "https://developers.openai.com/api/docs/models/gpt-4.1",
+    "fields": {
+      "name": "GPT-4.1",
+      "vendor": "OpenAI",
+      "description": "可处理文本和图片并生成文本，支持长上下文、指令遵循和工具调用。",
+      "tags": [
+        "长上下文",
+        "工具调用",
+        "图像理解"
+      ],
+      "context_length": 1047576,
+      "max_tokens": 32768,
+      "tools": true,
+      "vision": true,
+      "reasoning": false
+    }
+  },
+  "gpt-4.1-mini": {
+    "url": "https://developers.openai.com/api/docs/models/gpt-4.1-mini",
+    "fields": {
+      "name": "GPT-4.1 mini",
+      "vendor": "OpenAI",
+      "description": "支持文本与图片输入，适合需要长上下文和工具调用的低延迟任务。",
+      "tags": [
+        "长上下文",
+        "工具调用",
+        "图像理解"
+      ],
+      "vision": true,
+      "context_length": 1047576,
+      "max_tokens": 32768,
+      "tools": true,
+      "reasoning": false
+    }
+  },
+  "gpt-4.1-nano": {
+    "url": "https://developers.openai.com/api/docs/models/gpt-4.1-nano",
+    "fields": {
+      "name": "GPT-4.1 nano",
+      "vendor": "OpenAI",
+      "description": "小型模型，可处理长文本、分析图片并根据指令调用工具。",
+      "tags": [
+        "长上下文",
+        "工具调用",
+        "图像理解"
+      ],
+      "vision": true,
+      "context_length": 1047576,
+      "max_tokens": 32768,
+      "tools": true,
+      "reasoning": false
+    }
+  },
+  "gpt-4o": {
+    "url": "https://developers.openai.com/api/docs/models/gpt-4o",
+    "fields": {
+      "name": "GPT-4o",
+      "vendor": "OpenAI",
+      "description": "接受文本和图片输入，生成文本回答。",
+      "tags": [
+        "图像理解",
+        "多模态输入"
+      ],
+      "vision": true
+    }
+  },
+  "gpt-4o-mini": {
+    "url": "https://developers.openai.com/api/docs/models/gpt-4o-mini",
+    "fields": {
+      "name": "GPT-4o mini",
+      "vendor": "OpenAI",
+      "description": "面向聚焦任务的小型模型，可从文本或图片中提取信息并以文本返回。",
+      "tags": [
+        "图像理解",
+        "信息提取"
+      ],
+      "vision": true
+    }
+  }
+}

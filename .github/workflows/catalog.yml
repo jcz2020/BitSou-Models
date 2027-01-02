@@ -31,7 +31,7 @@ jobs:
           node --test | tee "$log"
           # An empty .test.mjs can count as one successful file in Node.
           count=$(awk '/^(#|ℹ) pass [0-9]+$/ { print $3 }' "$log")
-          [[ "$count" =~ ^[0-9]+$ && "$count" -ge 17 ]] || exit 1
+          [[ "$count" =~ ^[0-9]+$ && "$count" -ge 20 ]] || exit 1
           for key in skipped todo cancelled fail; do grep -Eq "^(#|ℹ) $key 0$" "$log"; done
       - run: node catalog.mjs
         env:

@@ -1,6 +1,7 @@
 // 只读取固定提交的 JSON，绝不执行上游脚本或计费表达式。
 import {createHash, sign, verify} from 'node:crypto'
 import fs from 'node:fs'
+import {buildProfiles, profileStats, publishProfiles, verifyProfiles} from './profiles.mjs'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 
@@ -258,9 +259,10 @@ export function validate(data, today = new Date().toISOString().slice(0,10)) {
   assert.equal(offers.size,0)
   for(const [a,b] of Object.entries(aliases)) assert(!Object.hasOwn(models,a) && Object.hasOwn(models,b) && !Object.hasOwn(aliases,b))
 }
-async function get(url,auth=false) {
-  const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(45000),
-    headers:auth && process.env.GH_TOKEN ? {Authorization:'Bearer '+process.env.GH_TOKEN}:{}})
+async function get(url,auth=false,raw=false) {
+  const headers = raw ? {Accept:'application/vnd.github.raw+json'} : {}
+  if (auth && process.env.GH_TOKEN) headers.Authorization = 'Bearer '+process.env.GH_TOKEN
+  const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(45000),headers})
   if(!res.ok) throw Error(url+' '+res.status)
   const chunks=[]
   let length=0
@@ -272,12 +274,22 @@ async function get(url,auth=false) {
   assert(length>0)
   return Buffer.concat(chunks)
 }
+// Raw 出站不可用时仍读取同一个提交的原始文件。传输失败才切换，摘要、结构等校验失败直接中止。
+export async function pinnedFile(repo,rev,path,read=get) {
+  assert(/^[a-f0-9]{40}$/.test(rev))
+  assert(sources.some(([r,p])=>repo===r && (path===p || path===p.replace(/json$/,'sha256'))))
+  try {
+    return await read('https://raw.githubusercontent.com/'+repo+'/'+rev+'/'+path)
+  } catch (err) {
+    if (err.code === 'ERR_ASSERTION') throw err
+    return read('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+rev,true,true)
+  }
+}
 async function source(repo,path) {
   const rev=JSON.parse(await get('https://api.github.com/repos/'+repo+'/commits/HEAD',true)).sha
   assert(/^[a-f0-9]{40}$/.test(rev))
-  const url='https://raw.githubusercontent.com/'+repo+'/'+rev+'/'+path
-  const bytes=await get(url)
-  if(repo.startsWith('Wei-Shaw/')) assert.equal(sha(bytes),(await get(url.replace(/json$/,'sha256'))).toString().trim().split(/\s/)[0])
+  const bytes=await pinnedFile(repo,rev,path)
+  if(repo.startsWith('Wei-Shaw/')) assert.equal(sha(bytes),(await pinnedFile(repo,rev,path.replace(/json$/,'sha256'))).toString().trim().split(/\s/)[0])
   return [{repo,rev,path,sha256:sha(bytes)},parseCatalogJSON(bytes)]
 }
 
@@ -349,15 +361,19 @@ async function main() {
   validate(Object.fromEntries(payloadNames.map(k=>[k,parseCatalogJSON(payload[k+'.json'])])),today)
   const publicKey=fs.readFileSync('catalog.pub')
   const old=fs.existsSync('site/latest.json') ? parseCatalogJSON(fs.readFileSync('site/latest.json')) : null
+  const profiles = buildProfiles(data,[a,b],parseCatalogJSON(fs.readFileSync('profiles-reviewed.json')),meta)
   const counts=[Object.keys(meta).length,Object.keys(sub).length,data.prices.length,Object.keys(data.models).length]
   assert(counts[0]>=25 && counts[1]>=200 && counts[2]>=500)
+  let last
   if(old) {
-    const last=verifySnapshot(old.version,name=>fs.readFileSync('site/'+old.version+'/'+name),publicKey)
+    last=verifySnapshot(old.version,name=>fs.readFileSync('site/'+old.version+'/'+name),publicKey)
     assert(counts.every((n,i)=>n>=last.counts[i]*0.9),'来源大幅缩减，需要人工复核')
-    if(JSON.stringify(last.files)===JSON.stringify(files)) {
-      if(!process.argv.includes('--check')) fs.writeFileSync('site/latest.json',signedHead(old.version,Date.now(),process.env.CATALOG_KEY,publicKey))
-      return console.log('无数据变化')
-    }
+  }
+  if (process.argv.includes('--check')) console.log('资料覆盖', profiles.models.length, profileStats(profiles))
+  else publishProfiles(profiles,'site/profiles',process.env.CATALOG_KEY,publicKey)
+  if(last && JSON.stringify(last.files)===JSON.stringify(files)) {
+    if(!process.argv.includes('--check')) fs.writeFileSync('site/latest.json',signedHead(old.version,Date.now(),process.env.CATALOG_KEY,publicKey))
+    return console.log('价格目录无数据变化')
   }
   const version=String(Date.now())
   assert(!old || version>old.version)
@@ -377,6 +393,7 @@ async function main() {
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)) {
   if(process.argv.includes('--verify-release')) {
+    verifyProfiles(path=>fs.readFileSync('site/profiles/'+path),fs.readFileSync('catalog.pub'))
     console.log('待发布目录复核完成',verifyPublication(path=>fs.readFileSync('site/'+path),fs.readFileSync('catalog.pub')))
   } else await main()
 }

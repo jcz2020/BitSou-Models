@@ -1,10 +1,40 @@
 # BitSou Models
 
-公开模型目录、供应商和参考价。每六小时获取两个上游的固定提交。订阅套餐、零价、缺字段及暂不支持的规则不会被标为可自动导入的按量价格。参考数据不代表任何运营方实际售价。
+公开模型目录、供应商和参考价。每六小时获取两个上游的固定提交。GitHub Raw 传输失败时通过 GitHub Contents API 读取同一提交，校验失败会中止发布。订阅套餐、零价、缺字段及暂不支持的规则不会被标为可自动导入的按量价格。参考数据不代表任何运营方实际售价。
 
 读取 `site/latest.json`，在同一版本目录下使用 `catalog.pub` 验证原始 `manifest.json` 字节的 Ed25519 签名（`manifest.sig` 为标准 Base64），再核对各文件长度及 SHA-256。信任公钥应预先随客户端分发。版本为毫秒时间戳。Cloudflare Pages 使用 main 分支的 site 作为输出目录，无构建命令。
 
 Node.js 22+。使用 `node --test` 测试，`node catalog.mjs --check` 只校验数据。签名私钥仅从受保护的 catalog 环境读取。人工补充放入 curated.json，记录来源依据。价格 cost 中输入输出、缓存单价按百万 Token 统一；raw 和 modes 保留上游原始单位与字段，仅供核对。未能表达的报价不应直接用于计费。
+
+## 独立的模型资料包
+
+`site/profiles/latest.json` 指向同目录下的 `<version>.json`。旧版价格目录的入口、文件和签名保持原格式。只修改 `profiles-reviewed.json` 中的简介或链接会生成新资料版本，价格文件内容不变时只刷新原价格版本的巡检时间。两份内容都由受保护的发布工作流复核，通过后再一次性提交。
+
+- 资料仅包含展示字段，按精确请求 ID 保存各来源的候选值。厂商、地区和数据来源的差异保留在 `claims[].source` 中。不能由托管商推断开发商。能力值 `false` 表示明确不支持，缺字段表示未知。最大输入、最大输出和上下文长度分别记录。
+- 维护者按模型核对官方文档，在 `profiles-reviewed.json` 中填写准确的 ID、官方 HTTPS 链接和自行概括的中文说明或可核实的参数。现有条目只适用于对应 ID，不延伸到同系列别名、其他地区或渠道。模型可只有资料，没有报价。请勿提交站点配置、客户数据、渠道密钥、采购成本或售价。
+- 合并顺序为模型官方资料、经校订的补充、第三方数据。同一级别冲突时，保留候选由本站核对。构建日志按字段输出有候选的模型数及最高优先级冲突数。资料不包含任何自动调价指令。
+- 指针的 `signature` 为标准 Base64 编码的 Ed25519 签名。使用预置 `catalog.pub` 校验以下 UTF-8 内容，每行以 LF 结束，末行也有 LF。
+
+```text
+BitSou-Profiles/v1
+<version>
+<checked>
+<size>
+<sha256>
+```
+
+版本和巡检时间以毫秒为单位。校验指针时限、版本、长度上限 8 MiB、文件字节数和 SHA-256，再解析正文和来源证据。版本回退、同版内容不一致或异常缩量时保留上次有效资料。`node catalog.mjs --verify-release` 复核当前待发布的两份产物，需要它们都已签名且在时效内。
+
+### 在本地与 BitSou 联调
+
+在本仓库根目录执行，假设 BitSou 位于相邻目录。脚本使用固定历史样本 `1798514636465` 和一次性密钥，生成的文件仅供测试，私钥留在内存中。此步骤不访问在线数据源或正式签名环境。
+
+```sh
+node --test
+fixture_root="$(mktemp -d)"
+node profile-fixture.mjs "$fixture_root/feed"
+(cd ../BitSou && BITSOU_PROFILE_TEST_DIR="$fixture_root/feed" go test ./model -run TestProfilePublisherCompatibility -count=1 -v)
+```
 
 ## 上游与许可
 
