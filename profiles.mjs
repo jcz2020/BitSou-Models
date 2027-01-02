@@ -1,6 +1,7 @@
 import { createHash, sign, verify } from 'node:crypto'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
+import {developerCandidate, validVendorClaim} from './profile-vendors.mjs'
 
 const digest = b => createHash('sha256').update(b).digest('hex')
 const encode = v => Buffer.from(JSON.stringify(v) + '\n')
@@ -11,7 +12,7 @@ const boolean = v => typeof v === 'boolean' ? v : undefined
 const list = a => Array.isArray(a) && a.length && a.every(text) ? [...new Set(a)].sort() : undefined
 const clean = v => Object.fromEntries(Object.entries(v).filter(([,x]) => x !== undefined))
 
-// 托管方不是开发商。只有能核对到该模型的官方资料才声明开发商，保留地区不同的候选值。
+// 保留每个来源的身份，客户端在仅官方模式下仍能排除第三方的开发商声明。
 export function buildProfiles(data, sources, reviewed = {}, metadata = {}) {
   const models = []
   for (const id of [...new Set([...Object.keys(data.models), ...Object.keys(reviewed)])].sort()) {
@@ -24,6 +25,7 @@ export function buildProfiles(data, sources, reviewed = {}, metadata = {}) {
       const raw = m.vendor.startsWith('metadata/') ? metadata[m.vendor.slice(9)]?.models?.[id] : null
       const input = list(c.modalities?.input ?? c.supported_input_modalities)
       const fields = clean({
+        vendor: developerCandidate(m.vendor,id),
         name: text(m.name), description: text(raw?.description),
         context_length: positive(m.limit?.context),
         max_input: positive(m.limit?.input ?? m.max_input_tokens),
@@ -60,7 +62,8 @@ function validate(doc) {
     for (const {source,fields} of claims) {
       assert(/^(metadata|sub2api|curated)\/.+|^official\/https:\/\/[^\s]+$/.test(source))
       for (const [k,v] of Object.entries(fields)) {
-        if (['name','description','vendor','icon'].includes(k)) assert(text(v) && v.length <= 8192)
+        if (k==='vendor') assert(text(v) && validVendorClaim(source,id,v), '开发商依据不匹配 '+id)
+        else if (['name','description','icon'].includes(k)) assert(text(v) && v.length <= 8192)
         else if (['max_input','max_tokens','context_length'].includes(k)) assert(positive(v))
         else if (['tools','reasoning','vision'].includes(k)) assert.equal(typeof v, 'boolean')
         else {
